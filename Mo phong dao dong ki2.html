@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mô phỏng dao động kí – đo tần số âm</title>
+<style>
+  :root { --bg:#f4f1ea; --panel:#fff; --ink:#222; --muted:#666; --accent:#1f6f5c; --warn:#b3261e; --ok:#1e7a34; --dev:#3a3f45; --dev2:#2b2f34; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px; background:#1f3b4d; color:#fff; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header p { margin:4px 0 0; font-size:14px; opacity:.85; }
+  main { display:grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap:16px; padding:16px; max-width:1300px; margin:0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .device { background:var(--dev); border-radius:14px; padding:14px; color:#e8e8e8; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+  .screenwrap { background:#111; border-radius:10px; padding:10px; border:3px solid #555; }
+  canvas { width:100%; display:block; touch-action:none; cursor:ew-resize; }
+  .readout { display:flex; flex-wrap:wrap; gap:6px 18px; font-family:Consolas, monospace; font-size:14px; padding:8px 4px 0; color:#9fe6b8; }
+  .controls { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap:10px; margin-top:12px; }
+  .ctl { background:var(--dev2); border-radius:10px; padding:10px; }
+  .ctl h3 { margin:0 0 8px; font-size:13px; font-weight:600; letter-spacing:.3px; color:#cfd8dc; text-transform:uppercase; }
+  .knob { display:flex; align-items:center; gap:10px; }
+  .dial { width:54px; height:54px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #8a9096, #4a4f55); border:2px solid #222; position:relative; flex:none; }
+  .dial::after { content:""; position:absolute; left:50%; top:5px; width:3px; height:18px; background:#ffd54f; transform-origin:50% 22px; transform:translateX(-50%) rotate(var(--rot,0deg)); border-radius:2px; }
+  .kval { font-family:Consolas, monospace; font-size:15px; white-space:nowrap; color:#fff; }
+  .knob { flex-wrap:wrap; }
+  .btn { border:none; border-radius:8px; padding:7px 12px; font-size:14px; cursor:pointer; background:#e0e0e0; color:#222; }
+  .btn:hover { background:#d0d0d0; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .btn.primary { background:var(--accent); color:#fff; }
+  .btn.primary:hover { background:#185a4a; }
+  .btn.small { padding:4px 10px; font-size:16px; font-weight:700; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; }
+  .row label { font-size:13px; color:#cfd8dc; }
+  input[type=range] { width:100%; }
+  select { padding:4px; border-radius:6px; }
+  .panel { background:var(--panel); border-radius:14px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .tab { border:1px solid #c9c9c9; background:#fafafa; border-radius:20px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .mission h2 { margin:4px 0 6px; font-size:18px; }
+  .dang { font-size:12px; color:var(--accent); font-weight:600; text-transform:uppercase; }
+  .task { background:#f3f8f6; border-left:4px solid var(--accent); padding:10px 12px; margin:10px 0; line-height:1.55; font-size:15px; }
+  .hints ol { margin:6px 0 0; padding-left:20px; line-height:1.55; font-size:14.5px; }
+  .hints li { margin:4px 0; }
+  .answer { margin-top:12px; }
+  .answer input[type=text] { font-size:16px; padding:6px 8px; width:140px; border:1px solid #bbb; border-radius:6px; }
+  .err { color:var(--warn); font-size:13px; min-height:18px; margin-top:4px; }
+  .fb { margin-top:10px; padding:10px 12px; border-radius:8px; font-size:14.5px; line-height:1.5; display:none; }
+  .fb.ok { display:block; background:#e8f5e9; color:var(--ok); border:1px solid #a5d6a7; }
+  .fb.no { display:block; background:#fdecea; color:var(--warn); border:1px solid #f5c2c0; }
+  .choice { display:block; margin:6px 0; font-size:14.5px; cursor:pointer; }
+  details { margin-top:14px; background:#fafafa; border:1px solid #e3e3e3; border-radius:10px; padding:8px 12px; }
+  summary { cursor:pointer; font-weight:600; }
+  .guide { font-size:14px; line-height:1.6; }
+  .lock { font-size:12px; color:#ffcc80; margin-left:6px; }
+  .srcbtns .btn.on { background:#ffd54f; }
+  .rule { background:#fff8e1; border:1px solid #ffe082; border-radius:8px; padding:10px 12px; margin:10px 0; font-size:14.5px; line-height:1.55; }
+  .live { background:#eef4ff; border:1px solid #c5d5f5; border-radius:8px; padding:10px 12px; margin:10px 0; font-size:14.5px; line-height:1.55; }
+  .live .chg { margin-top:6px; padding-top:6px; border-top:1px dashed #b0c4ea; }
+  .up { color:#1e7a34; font-weight:700; } .down { color:#b3261e; font-weight:700; }
+  .calc { background:#f5f0ff; border:1px solid #d6c8f5; border-radius:8px; padding:10px 12px; margin:10px 0; font-size:14.5px; }
+  .calc h4 { margin:0 0 8px; font-size:15px; }
+  .calc .grid { display:grid; grid-template-columns: auto 1fr; gap:6px 10px; align-items:center; }
+  .calc input, .calc select { font-size:15px; padding:4px 6px; border:1px solid #bbb; border-radius:6px; width:120px; }
+  .calc table { border-collapse:collapse; margin-top:10px; width:100%; font-size:14px; }
+  .calc th, .calc td { border:1px solid #cfc3ea; padding:5px 6px; text-align:center; }
+  .calc th { background:#ebe2fb; }
+  .calc .steps { margin-top:8px; line-height:1.6; font-size:14px; }
+  .fx { background:#e8f6f3; border:1px solid #a9d8cc; border-radius:8px; padding:10px 12px; margin:10px 0; font-size:14.5px; line-height:1.6; }
+  .fx h4 { margin:0 0 6px; font-size:15px; }
+  .fx .fr { border-top:1px solid #c7e6de; padding:6px 2px; display:grid; grid-template-columns: 150px 1fr; gap:2px 10px; }
+  .fx .t { font-size:13.5px; color:#333; grid-row: span 2; }
+  .fx .f { font-family: Cambria, "Times New Roman", serif; font-size:16px; font-weight:600; color:#0f5544; }
+  .fx .ex { color:#555; font-size:13px; }
+  @media (max-width: 500px) { .fx .fr { grid-template-columns: 1fr; } .fx .t { grid-row:auto; font-weight:600; } }
+  .note { font-size:12.5px; color:#bfc7cc; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mô phỏng dao động kí điện tử – đo tần số sóng âm</h1>
+  <p>Vật lí 11 – Chương Sóng. Chỉnh núm, kéo con trỏ đo trên màn và làm các bài thực hành bên phải.</p>
+</header>
+
+<main>
+  <section class="device">
+    <div class="screenwrap">
+      <canvas id="scr" aria-label="Màn hình dao động kí"></canvas>
+      <div class="readout">
+        <span id="roTime"></span><span id="roVolt"></span><span id="roCur"></span><span id="roF"></span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="ctl">
+        <h3>Núm thời gian (TIME/DIV)<span id="lockT" class="lock"></span></h3>
+        <div class="knob">
+          <button class="btn small" id="tMinus" aria-label="Giảm ms/ô">−</button>
+          <div class="dial" id="dialT"></div>
+          <button class="btn small" id="tPlus" aria-label="Tăng ms/ô">+</button>
+          <span class="kval" id="tVal"></span>
+        </div>
+        <div class="note">Thời gian ứng với 1 ô theo phương ngang.</div>
+      </div>
+      <div class="ctl">
+        <h3>Núm biên độ (VOLTS/DIV)<span id="lockV" class="lock"></span></h3>
+        <div class="knob">
+          <button class="btn small" id="vMinus" aria-label="Giảm V/ô">−</button>
+          <div class="dial" id="dialV"></div>
+          <button class="btn small" id="vPlus" aria-label="Tăng V/ô">+</button>
+          <span class="kval" id="vVal"></span>
+        </div>
+        <div class="note">Điện áp ứng với 1 ô theo phương đứng.</div>
+      </div>
+      <div class="ctl" id="srcCtl">
+        <h3>Nguồn âm (máy phát + micro)<span id="lockS" class="lock"></span></h3>
+        <div class="row"><label for="fIn">Tần số (Hz)</label>
+          <input id="fIn" type="range" min="100" max="5000" step="10"></div>
+        <div class="row"><label for="fNum">Gõ tần số:</label>
+          <input id="fNum" type="number" min="100" max="5000" step="1" style="width:90px;padding:4px;border-radius:6px;border:1px solid #888">
+          <span style="font-size:13px">Hz</span><span id="fShow" class="kval" style="font-size:15px"></span></div>
+        <div class="note" id="fNote"></div>
+        <div class="row"><label for="aIn">Độ to (biên độ)</label>
+          <input id="aIn" type="range" min="0.2" max="3" step="0.1"></div>
+        <div class="row"><label for="wIn">Dạng âm</label>
+          <select id="wIn">
+            <option value="sin">Âm thoa (hình sin)</option>
+            <option value="nhac">Nhạc cụ (tuần hoàn, không sin)</option>
+            <option value="on">Tiếng ồn (không tuần hoàn)</option>
+          </select></div>
+      </div>
+      <div class="ctl">
+        <h3>Con trỏ đo</h3>
+        <div class="row"><label><input type="checkbox" id="curOn" checked> Hiện 2 con trỏ dọc</label></div>
+        <div class="note">Kéo con trỏ trên màn (chuột hoặc ngón tay). Con trỏ gần chỗ bấm nhất sẽ di chuyển. Số ô giữa hai con trỏ hiện ở dòng đo bên dưới màn.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="tabs" id="tabs"></div>
+    <div class="mission" id="mission"></div>
+    <details>
+      <summary>Hướng dẫn đọc màn dao động kí (tóm tắt)</summary>
+      <div class="guide">
+        <p><b>3 bước:</b> (1) Đếm số ô mà <b>một chu kì</b> chiếm theo phương ngang. (2) T = số ô × (ms/ô). (3) f = 1/T, nhớ đổi ms ra s.</p>
+        <p><b>n đỉnh liên tiếp = n − 1 chu kì.</b> Đỉnh 1 đến đỉnh 5 là 4 chu kì.</p>
+        <p><b>Đổi núm, giữ nguyên âm:</b> tần số không đổi. Giảm ms/ô thì hình giãn ra, màn hiện ít chu kì hơn.</p>
+        <p><b>Số chu kì trên màn = f × (thời gian cả màn)</b>. Tần số gấp đôi và ms/ô giảm một nửa thì hình giữ nguyên.</p>
+        <p><b>V/ô</b> chỉ làm tín hiệu cao hay thấp. Tín hiệu cao hơn: âm to hơn. Nhiều chu kì hơn (cùng ms/ô): âm cao hơn.</p>
+        <p><b>Giảm sai số:</b> đo thời gian của nhiều chu kì rồi chia; chỉnh để một chu kì chiếm nhiều ô.</p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+const TD = [0.05, 0.1, 0.2, 0.5, 1, 2, 5];   // ms/ô
+const VD = [0.2, 0.5, 1, 2];                 // V/ô
+const NX = 10, NY = 8;
+const S = { f: 500, amp: 1.5, wave: 'sin', tdi: 3, vdi: 2, showF: true, lockT: false, lockV: false, lockS: false,
+            cur: true, c1: 2, c2: 6, ghost: null, ch2: false, burst: null, srcSel: null };
+const fmt = (x, d = 3) => (+x.toFixed(d)).toString().replace('.', ',');
+const $ = id => document.getElementById(id);
+const cv = $('scr'), ctx = cv.getContext('2d');
+let W = 600, H = 480, div = 60, noiseSeed = [];
+
+function resize() {
+  const w = cv.clientWidth, dpr = window.devicePixelRatio || 1;
+  W = w; H = w * NY / NX; div = W / NX;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+function sig(t, f, amp, wave, delay = 0) {        // t in s
+  if (S.burst) {
+    const b = S.burst, tt = t - b.t0 - delay;
+    if (tt < 0) return 0;
+    return amp * Math.exp(-tt / b.tau) * Math.sin(2 * Math.PI * b.f * tt);
+  }
+  const w = 2 * Math.PI * f * (t - delay);
+  if (wave === 'sin') return amp * Math.sin(w);
+  if (wave === 'nhac') return amp * (0.62 * Math.sin(w) + 0.3 * Math.sin(2 * w + 0.6) + 0.18 * Math.sin(3 * w + 1.9)) / 0.85;
+  return 0;
+}
+
+function drawTrace(fn, color, offsetDiv = 0, dash = null, alpha = 1) {
+  const td = TD[S.tdi] / 1000, vd = VD[S.vdi];
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = 2;
+  if (dash) ctx.setLineDash(dash);
+  ctx.shadowColor = color; ctx.shadowBlur = dash ? 0 : 6;
+  ctx.beginPath();
+  const N = Math.max(400, Math.floor(W * 1.5));
+  for (let i = 0; i <= N; i++) {
+    const x = i / N * W, t = (x / div) * td;
+    let y = fn(t, i) / vd + offsetDiv;
+    y = Math.max(-NY / 2, Math.min(NY / 2, y));
+    const py = H / 2 - y * div;
+    i ? ctx.lineTo(x, py) : ctx.moveTo(x, py);
+  }
+  ctx.stroke(); ctx.restore();
+}
+
+function draw() {
+  ctx.fillStyle = '#071a10'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(120,200,150,0.28)'; ctx.lineWidth = 1;
+  for (let i = 0; i <= NX; i++) { ctx.beginPath(); ctx.moveTo(i * div, 0); ctx.lineTo(i * div, H); ctx.stroke(); }
+  for (let j = 0; j <= NY; j++) { ctx.beginPath(); ctx.moveTo(0, j * div); ctx.lineTo(W, j * div); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(140,220,170,0.5)';
+  for (let i = 0; i <= NX * 5; i++) { const x = i * div / 5; ctx.beginPath(); ctx.moveTo(x, H / 2 - 4); ctx.lineTo(x, H / 2 + 4); ctx.stroke(); }
+  for (let j = 0; j <= NY * 5; j++) { const y = j * div / 5; ctx.beginPath(); ctx.moveTo(W / 2 - 4, y); ctx.lineTo(W / 2 + 4, y); ctx.stroke(); }
+
+  if (S.ghost) {
+    const g = S.ghost, tdg = TD[g.tdi] / 1000, tdc = TD[S.tdi] / 1000;
+    drawTrace(t => sig(t * tdg / tdc, g.f, g.amp, g.wave), '#ffffff', 0, [6, 6], 0.45);
+  }
+  if (S.wave === 'on' && !S.burst) {
+    if (!noiseSeed.length || Math.random() < 0.25) {
+      noiseSeed = []; let v = 0;
+      for (let i = 0; i <= 2000; i++) { v = 0.85 * v + (Math.random() - 0.5) * 0.9; noiseSeed.push(v); }
+    }
+    drawTrace((t, i) => S.amp * noiseSeed[Math.min(2000, Math.floor(i / Math.max(400, Math.floor(W * 1.5)) * 2000))], '#3dff8a');
+  } else if (S.ch2) {
+    drawTrace(t => sig(t, S.f, S.amp, S.wave, 0), '#ffd54f', 2);
+    drawTrace(t => sig(t, S.f, S.amp, S.wave, S.burst ? S.burst.delay : 0), '#4dd0e1', -2);
+    ctx.font = '13px Consolas, monospace'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffd54f'; ctx.fillText('CH1 – micro 1', W - 8, 18);
+    ctx.fillStyle = '#4dd0e1'; ctx.fillText('CH2 – micro 2', W - 8, H - 8); ctx.textAlign = 'left';
+  } else {
+    drawTrace(t => sig(t, S.f, S.amp, S.wave), '#3dff8a');
+  }
+
+  if (S.cur) {
+    [[S.c1, '#ff8a65', '1'], [S.c2, '#90caf9', '2']].forEach(([c, col, lab]) => {
+      const x = c * div; ctx.save(); ctx.strokeStyle = col; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = col; ctx.font = 'bold 13px Consolas, monospace'; ctx.fillText(lab, x + 4, 30);
+    });
+  }
+  const td = TD[S.tdi];
+  $('roTime').textContent = `${fmt(td)} ms/ô`;
+  $('roVolt').textContent = `${fmt(VD[S.vdi])} V/ô`;
+  const dx = Math.abs(S.c2 - S.c1);
+  $('roCur').textContent = S.cur ? `Khoảng cách 2 con trỏ: ${fmt(dx, 1)} ô` + (S.free ? ` = ${fmt(dx * td, 3)} ms` : '') : '';
+  $('roF').textContent = S.burst ? '' : (S.showF ? `Nguồn: ${fmt(S.f, 0)} Hz` : 'Nguồn: ??? Hz');
+  requestAnimationFrame(draw);
+}
+
+/* ---------- controls ---------- */
+function syncUI() {
+  $('tVal').textContent = fmt(TD[S.tdi]) + ' ms/ô';
+  $('vVal').textContent = fmt(VD[S.vdi]) + ' V/ô';
+  $('dialT').style.setProperty('--rot', (-120 + 240 * S.tdi / (TD.length - 1)) + 'deg');
+  $('dialV').style.setProperty('--rot', (-120 + 240 * S.vdi / (VD.length - 1)) + 'deg');
+  $('tMinus').disabled = S.lockT || S.tdi === 0; $('tPlus').disabled = S.lockT || S.tdi === TD.length - 1;
+  $('vMinus').disabled = S.lockV || S.vdi === 0; $('vPlus').disabled = S.lockV || S.vdi === VD.length - 1;
+  $('lockT').textContent = S.lockT ? ' (khoá)' : ''; $('lockV').textContent = S.lockV ? ' (khoá)' : '';
+  $('lockS').textContent = S.lockS ? ' (do bài cho sẵn)' : '';
+  ['fIn', 'fNum', 'aIn', 'wIn'].forEach(id => $(id).disabled = S.lockS);
+  $('fNum').value = S.showF ? S.f : '';
+  $('fNum').style.visibility = S.showF ? 'visible' : 'hidden';
+  $('fNote').textContent = S.lockS ? 'Tần số đang khoá vì bài cho sẵn. Muốn tự đổi tần số, mở tab “Tự do”.' : 'Kéo thanh hoặc gõ số (100 – 5000 Hz) rồi bấm Enter.';
+  $('fIn').value = S.f; $('aIn').value = S.amp; $('wIn').value = S.wave;
+  $('fShow').textContent = S.showF ? '' : '???';
+  $('fIn').style.visibility = S.showF ? 'visible' : 'hidden';
+  $('curOn').checked = S.cur;
+  updateFreeNote();
+}
+let lastSeen = null, lastChg = '';
+function stats(f, tdi) {
+  const T = 1000 / f, n = f * NX * TD[tdi] / 1000, perDiv = T / TD[tdi];
+  const peaks = n >= 0.25 ? Math.floor(n - 0.25 + 1e-9) + 1 : 0;
+  return { T, n, perDiv, peaks };
+}
+function arrow(a, b, txtUp, txtDown) { return b > a + 1e-9 ? `<span class="up">${txtUp}</span>` : b < a - 1e-9 ? `<span class="down">${txtDown}</span>` : 'không đổi'; }
+function updateFreeNote() {
+  const box = document.getElementById('freeLive');
+  if (!box || !S.free) { lastSeen = null; lastChg = ''; return; }
+  const st = stats(S.f, S.tdi);
+  let html = `<b>Hiện tại:</b> f = ${fmt(S.f, 0)} Hz → T = ${fmt(st.T, 3)} ms. Ở ${fmt(TD[S.tdi])} ms/ô, một chu kì chiếm ${fmt(st.perDiv, 2)} ô; màn hiện <b>${fmt(st.n, 2)} chu kì</b>` +
+    (S.wave === 'sin' ? `, <b>${st.peaks} đỉnh</b>.` : '.') + (S.wave === 'on' ? ' (Tiếng ồn không tuần hoàn nên không đếm được chu kì.)' : '');
+  if (lastSeen && (lastSeen.f !== S.f || lastSeen.tdi !== S.tdi)) {
+    const o = stats(lastSeen.f, lastSeen.tdi); let chg = '';
+    if (lastSeen.f !== S.f && lastSeen.tdi === S.tdi) {
+      chg = `<div class="chg">Bạn vừa <b>${S.f > lastSeen.f ? 'tăng' : 'giảm'} tần số</b> ${fmt(lastSeen.f, 0)} → ${fmt(S.f, 0)} Hz: chu kì ${arrow(o.T, st.T, 'tăng', 'giảm')} (${fmt(o.T, 3)} → ${fmt(st.T, 3)} ms), mỗi chu kì chiếm ${arrow(o.perDiv, st.perDiv, 'nhiều ô hơn', 'ít ô hơn')}, nên số chu kì trên màn ${arrow(o.n, st.n, 'tăng', 'giảm')} (${fmt(o.n, 2)} → ${fmt(st.n, 2)})` +
+        (S.wave === 'sin' ? `, số đỉnh ${arrow(o.peaks, st.peaks, 'tăng', 'giảm')} (${o.peaks} → ${st.peaks}).` : '.') + `</div>`;
+    } else if (lastSeen.tdi !== S.tdi && lastSeen.f === S.f) {
+      chg = `<div class="chg">Bạn vừa <b>${S.tdi > lastSeen.tdi ? 'tăng' : 'giảm'} ms/ô</b> ${fmt(TD[lastSeen.tdi])} → ${fmt(TD[S.tdi])} ms/ô: tần số và chu kì <b>không đổi</b>; chỉ cách hiển thị đổi. Mỗi chu kì chiếm ${arrow(o.perDiv, st.perDiv, 'nhiều ô hơn', 'ít ô hơn')}, số chu kì trên màn ${arrow(o.n, st.n, 'tăng', 'giảm')} (${fmt(o.n, 2)} → ${fmt(st.n, 2)}).</div>`;
+    }
+    if (S.sliding) { box.innerHTML = html + chg; return; }
+    lastChg = chg;
+  }
+  html += lastChg;
+  box.innerHTML = html;
+  lastSeen = { f: S.f, tdi: S.tdi };
+}
+$('tMinus').onclick = () => { S.tdi = Math.max(0, S.tdi - 1); syncUI(); };
+$('tPlus').onclick = () => { S.tdi = Math.min(TD.length - 1, S.tdi + 1); syncUI(); };
+$('vMinus').onclick = () => { S.vdi = Math.max(0, S.vdi - 1); syncUI(); };
+$('vPlus').onclick = () => { S.vdi = Math.min(VD.length - 1, S.vdi + 1); syncUI(); };
+$('fIn').oninput = e => { S.sliding = true; S.f = +e.target.value; syncUI(); };
+$('fIn').onchange = e => { S.sliding = false; S.f = +e.target.value; syncUI(); };
+function setFromNum() { const v = Number($('fNum').value); if (isFinite(v) && v >= 100 && v <= 5000) { S.f = v; syncUI(); } else { $('fNote').textContent = 'Tần số phải nằm trong khoảng 100 – 5000 Hz.'; } }
+$('fNum').onchange = setFromNum;
+$('fNum').onkeydown = e => { if (e.key === 'Enter') setFromNum(); };
+$('aIn').oninput = e => { S.amp = +e.target.value; };
+$('wIn').onchange = e => { S.wave = e.target.value; };
+$('curOn').onchange = e => { S.cur = e.target.checked; };
+
+let dragging = null;
+function posDiv(ev) { const r = cv.getBoundingClientRect(); const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left; return Math.max(0, Math.min(NX, Math.round(x / (r.width / NX) * 10) / 10)); }
+function down(ev) { if (!S.cur) return; const p = posDiv(ev); dragging = Math.abs(p - S.c1) <= Math.abs(p - S.c2) ? 'c1' : 'c2'; S[dragging] = p; ev.preventDefault(); }
+function move(ev) { if (!dragging) return; S[dragging] = posDiv(ev); ev.preventDefault(); }
+function up() { dragging = null; }
+cv.addEventListener('mousedown', down); window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+cv.addEventListener('touchstart', down, { passive: false }); window.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', up);
+
+/* ---------- missions ---------- */
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const near = (a, b, tol) => Math.abs(a - b) <= tol * Math.abs(b);
+function reset(o = {}) {
+  Object.assign(S, { f: 500, amp: 1.5, wave: 'sin', tdi: 3, vdi: 2, showF: true, lockT: false, lockV: false, lockS: false,
+    cur: true, c1: 2, c2: 6, ghost: null, ch2: false, burst: null, free: false }, o);
+  syncUI();
+}
+
+const M = [
+  { id: 'free', tab: 'Tự do', dang: 'Khám phá', title: 'Chế độ tự do',
+    setup() { reset({ free: true }); },
+    task: 'Tự chỉnh tần số, độ to, dạng âm và các núm. Quan sát: núm nào làm thay đổi hình trên màn, núm nào làm thay đổi chính âm thanh? Ở chế độ này dòng đo hiển thị luôn thời gian giữa hai con trỏ.',
+    hints: ['Giữ nguyên âm, chỉ xoay núm thời gian: tần số nguồn có đổi không?', 'Giữ nguyên núm, tăng tần số nguồn: số chu kì trên màn tăng hay giảm?', 'Chọn “Nhạc cụ”: tín hiệu không phải hình sin nhưng vẫn lặp lại, nên vẫn đo được chu kì. Chọn “Tiếng ồn”: không lặp lại, không có chu kì.'],
+    input: 'none',
+    extra: `<div class="rule"><b>Ghi nhớ khi đổi tần số</b> (giữ nguyên núm ms/ô):<br>
+      • <b>Tăng tần số</b> (tức <b>giảm chu kì</b>) → mỗi chu kì chiếm <b>ít ô hơn</b> → số chu kì và số đỉnh đếm được trên màn <span class="up">TĂNG</span>.<br>
+      • <b>Giảm tần số</b> (tức <b>tăng chu kì</b>) → mỗi chu kì chiếm <b>nhiều ô hơn</b> → số chu kì và số đỉnh <span class="down">GIẢM</span>.<br>
+      • Xoay núm ms/ô <b>không</b> làm đổi tần số hay chu kì của âm, chỉ làm hình co lại hoặc giãn ra.<br>
+      • Đếm chu kì từ số đỉnh: n đỉnh liên tiếp = n − 1 chu kì.</div>
+      <div class="live" id="freeLive"></div>
+      <div class="fx">
+        <h4>Công thức tính nhanh</h4>
+        <div style="font-size:13px;color:#555;margin-bottom:6px">Kí hiệu: N = số ô ngang của màn (10 ô), τ = số đọc núm thời gian (ms/ô), T = chu kì (ms), f = tần số (Hz).</div>
+        
+          <div class="fr"><div class="t">Đổi nhanh f và T</div><div class="f">f (Hz) = 1000 : T (ms)</div><div class="ex">Ví dụ: T = 2 ms → f = 500 Hz</div></div>
+          <div class="fr"><div class="t">Thời gian cả màn</div><div class="f">t = N · τ</div><div class="ex">Ví dụ: 10 ô × 0,5 ms/ô = 5 ms</div></div>
+          <div class="fr"><div class="t">Số ô của 1 chu kì</div><div class="f">x = T : τ</div><div class="ex">Ví dụ: T = 2 ms, τ = 0,5 → 4 ô</div></div>
+          <div class="fr"><div class="t">Số chu kì trên màn</div><div class="f">n = N · τ : T = f · N · τ : 1000</div><div class="ex">Ví dụ: 500 Hz, 0,5 ms/ô → n = 2,5</div></div>
+          <div class="fr"><div class="t">Số đỉnh trên màn*</div><div class="f">số đỉnh = phần nguyên của (n + 0,75)</div><div class="ex">Ví dụ: n = 2,5 → [3,25] = 3 đỉnh</div></div>
+          <div class="fr"><div class="t">Đo bằng đỉnh</div><div class="f">k đỉnh liên tiếp = (k − 1) chu kì<br>T = x<sub>đo</sub> · τ : (k − 1)</div><div class="ex">Ví dụ: đỉnh 1 → 5 cách 8 ô, τ = 0,5 → T = 8·0,5:4 = 1 ms</div></div>
+          <div class="fr"><div class="t">Đổi f, giữ τ</div><div class="f">n₂ : n₁ = f₂ : f₁ ; x₂ : x₁ = f₁ : f₂</div><div class="ex">Ví dụ: f gấp đôi → số chu kì gấp đôi, mỗi chu kì chiếm nửa số ô</div></div>
+          <div class="fr"><div class="t">Đổi τ, giữ f</div><div class="f">n₂ : n₁ = τ₂ : τ₁</div><div class="ex">Ví dụ: τ giảm một nửa → số chu kì giảm một nửa</div></div>
+          <div class="fr"><div class="t">Đổi cả f và τ</div><div class="f">n₂ : n₁ = (f₂ · τ₂) : (f₁ · τ₁)</div><div class="ex">Ví dụ: f × 2 và τ : 2 → f·τ không đổi → hình giữ nguyên</div></div>
+        <div style="font-size:12.5px;color:#555;margin-top:6px">* Áp dụng khi tín hiệu bắt đầu từ vị trí cân bằng và đi lên ở mép trái màn (như trên máy này), đỉnh đầu tiên ở T/4. Nếu tín hiệu bắt đầu ở chỗ khác, hãy đếm trực tiếp trên màn.</div>
+      </div>
+      <div class="calc">
+        <h4>Máy tính số chu kì – số đỉnh trên màn</h4>
+        <div class="grid">
+          <label for="cF1">Tần số lúc đầu f₁ (Hz)</label><input id="cF1" type="text" inputmode="decimal">
+          <label for="cF2">Tần số sau khi đổi f₂ (Hz)</label><input id="cF2" type="text" inputmode="decimal" placeholder="có thể bỏ trống">
+          <label for="cTd">Núm thời gian</label><select id="cTd"></select>
+          <label for="cN">Số ô theo phương ngang</label><input id="cN" type="text" inputmode="decimal" value="10">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn primary" id="cGo">Tính</button>
+          <button class="btn" id="cTake">Lấy thông số đang chỉnh trên máy</button>
+          <button class="btn" id="cApply" disabled>Đặt f₂ lên máy để quan sát</button>
+        </div>
+        <div class="err" id="cErr"></div>
+        <div id="cOut"></div>
+      </div>`,
+    bind() {
+      $('cTd').innerHTML = TD.map((v, i) => `<option value="${i}">${fmt(v)} ms/ô</option>`).join('');
+      const take = () => { $('cF1').value = S.f; $('cF2').value = ''; $('cTd').value = S.tdi; $('cN').value = 10; $('cErr').textContent = ''; };
+      take();
+      $('cTake').onclick = () => { take(); $('cOut').innerHTML = ''; $('cApply').disabled = true; };
+      ['cF1', 'cF2', 'cN'].forEach(id => $(id).oninput = () => { $('cErr').textContent = ''; });
+      const num = id => { const r = $(id).value.trim().replace(',', '.'); return r === '' ? null : Number(r); };
+      $('cGo').onclick = () => {
+        const f1 = num('cF1'), f2 = num('cF2'), N = num('cN'), tdi = +$('cTd').value, td = TD[tdi];
+        if (f1 === null) { $('cErr').textContent = 'Hãy nhập tần số lúc đầu f₁.'; return; }
+        if (!(f1 > 0) || (f2 !== null && !(f2 > 0))) { $('cErr').textContent = 'Tần số phải là số dương.'; return; }
+        if (!(N > 0)) { $('cErr').textContent = 'Số ô phải là số dương (màn này có 10 ô).'; return; }
+        const calc = f => { const T = 1000 / f, n = f * N * td / 1000; return { T, cell: T / td, n, peaks: n >= 0.25 ? Math.floor(n - 0.25 + 1e-9) + 1 : 0 }; };
+        const a = calc(f1), b = f2 !== null ? calc(f2) : null;
+        let html = `<table><tr><th></th><th>f (Hz)</th><th>T (ms)</th><th>Ô / chu kì</th><th>Số chu kì trên màn</th><th>Số đỉnh</th></tr>
+          <tr><td>Lúc đầu</td><td>${fmt(f1, 2)}</td><td>${fmt(a.T, 3)}</td><td>${fmt(a.cell, 2)}</td><td>${fmt(a.n, 2)}</td><td>${a.peaks}</td></tr>` +
+          (b ? `<tr><td>Sau khi đổi</td><td>${fmt(f2, 2)}</td><td>${fmt(b.T, 3)}</td><td>${fmt(b.cell, 2)}</td><td>${fmt(b.n, 2)}</td><td>${b.peaks}</td></tr>` : '') + `</table>`;
+        html += `<div class="steps"><b>Cách tính</b> (với f₁):<br>
+          • Thời gian cả màn = ${fmt(N, 2)} ô × ${fmt(td)} ms/ô = ${fmt(N * td, 3)} ms.<br>
+          • T = 1/f = 1/${fmt(f1, 2)} s = ${fmt(a.T, 3)} ms → một chu kì chiếm ${fmt(a.T, 3)} : ${fmt(td)} = ${fmt(a.cell, 2)} ô.<br>
+          • Số chu kì trên màn = thời gian cả màn : T = ${fmt(N * td, 3)} : ${fmt(a.T, 3)} = <b>${fmt(a.n, 2)}</b> (cũng bằng f × thời gian cả màn).<br>
+          • Số đỉnh: trên máy này tín hiệu bắt đầu từ vị trí cân bằng đi lên, đỉnh đầu tiên ở T/4, sau đó cứ mỗi T có thêm một đỉnh → <b>${a.peaks} đỉnh</b>. Số khoảng giữa các đỉnh = số đỉnh − 1.`;
+        if (b) {
+          const k = f2 / f1, r = k >= 1 ? k : 1 / k;
+          let cmp;
+          if (Math.abs(k - 1) < 1e-9) cmp = 'f không đổi nên màn không đổi.';
+          else if (k > 1) cmp = `f <span class="up">tăng</span> ${fmt(r, 3)} lần thì T giảm ${fmt(r, 3)} lần, số chu kì trên màn <span class="up">tăng</span> ${fmt(r, 3)} lần (từ ${fmt(a.n, 2)} lên ${fmt(b.n, 2)}).`;
+          else cmp = `f <span class="down">giảm</span> ${fmt(r, 3)} lần thì T tăng ${fmt(r, 3)} lần, số chu kì trên màn <span class="down">giảm</span> ${fmt(r, 3)} lần (từ ${fmt(a.n, 2)} xuống ${fmt(b.n, 2)}).`;
+          const pk = b.peaks > a.peaks ? `số đỉnh <span class="up">tăng</span> từ ${a.peaks} lên ${b.peaks}.` : b.peaks < a.peaks ? `số đỉnh <span class="down">giảm</span> từ ${a.peaks} xuống ${b.peaks}.` : `số đỉnh không đổi (${a.peaks} đỉnh) vì số chu kì thay đổi chưa đủ để thêm hoặc mất một đỉnh.`;
+          html += `<br><b>So sánh:</b> ${cmp} Với f₂: ${pk}`;
+        }
+        html += `</div>`;
+        $('cOut').innerHTML = html;
+        $('cApply').disabled = !(b && f2 >= 100 && f2 <= 5000 && N === 10);
+        $('cApply').title = $('cApply').disabled ? 'Chỉ đặt được khi f₂ từ 100 đến 5000 Hz và số ô là 10' : '';
+        $('cApply').onclick = () => { S.f = f1; S.tdi = tdi; syncUI(); S.f = f2; syncUI(); };
+      };
+    } },
+
+  { id: 'm1', tab: '1. Đọc tần số', dang: 'Dạng cơ bản', title: 'Đo tần số của một âm bí ẩn',
+    setup() { const f = pick([250, 400, 500, 800, 1000, 1250, 2000, 2500]); this.ans = f; reset({ f, showF: false, lockS: true, tdi: 0, c1: 1, c2: 3 }); },
+    task: 'Máy phát đang phát một âm chưa biết tần số. Hãy chỉnh núm thời gian để nhìn rõ vài chu kì, đếm số ô của một chu kì (có thể dùng 2 con trỏ), rồi tính tần số của âm.',
+    hints: ['Ở 0,05 ms/ô, cả màn chỉ dài 0,5 ms nên chưa thấy rõ chu kì. Bấm “+” ở núm thời gian cho đến khi màn hiện vài chu kì và một chu kì chiếm khoảng 2 đến 5 ô.', 'Đặt con trỏ 1 ở một đỉnh sóng, con trỏ 2 ở đỉnh kề nó. Đọc số ô giữa hai con trỏ.', 'T = (số ô) × (ms/ô). Sau đó f = 1/T, nhớ đổi ms ra s (1 ms = 0,001 s).'],
+    input: 'num', unit: 'Hz',
+    check(v) {
+      if (near(v, this.ans, 0.03)) return [true, `Chính xác! Âm có tần số ${this.ans} Hz, chu kì T = ${fmt(1000 / this.ans)} ms.`];
+      if (near(v, this.ans / 1000, 0.05)) return [false, 'Gần đúng về con số nhưng sai đơn vị: bạn chưa đổi ms sang s. 1 ms = 0,001 s.'];
+      return [false, 'Chưa đúng. Kiểm tra lại số ô của <b>một</b> chu kì và giá trị ms/ô đang đặt.'];
+    } },
+
+  { id: 'm2', tab: '2. Chỉnh núm thời gian', dang: 'Dạng 1 – đổi núm thời gian', title: 'Cho màn hiển thị đúng 2 chu kì',
+    setup() { const f = pick([2000, 1000, 400, 200]); this.f = f; const target = TD.indexOf(0.2 / f * 1000); this.target = target;
+      let start; do { start = Math.floor(Math.random() * TD.length); } while (Math.abs(start - target) < 2); reset({ f, showF: false, lockS: true, tdi: start }); },
+    task: 'Không đổi nguồn âm. Hãy xoay núm thời gian sao cho trên cả bề ngang màn (10 ô) hiển thị <b>vừa đúng 2 chu kì</b>, rồi bấm Kiểm tra.',
+    hints: ['Số chu kì trên màn = (thời gian cả màn) : T, với thời gian cả màn = 10 ô × (ms/ô).', 'Muốn hiện ít chu kì hơn thì giảm ms/ô (hình giãn ra). Muốn hiện nhiều chu kì hơn thì tăng ms/ô.', 'Khi đúng 2 chu kì, mỗi chu kì chiếm 5 ô.'],
+    input: 'none',
+    check() { const n = this.f * 10 * TD[S.tdi] / 1000;
+      if (Math.abs(n - 2) < 0.01) return [true, `Đúng! Mỗi chu kì chiếm 5 ô, nên T = 5 × ${fmt(TD[S.tdi])} ms = ${fmt(5 * TD[S.tdi])} ms và f = ${this.f} Hz.`];
+      return [false, `Màn đang hiện ${fmt(n, 2)} chu kì. ${n > 2 ? 'Nhiều quá: hãy giảm ms/ô.' : 'Ít quá: hãy tăng ms/ô.'}`]; } },
+
+  { id: 'm3', tab: '3. Bù trừ', dang: 'Dạng 3 – thay đổi bù trừ', title: 'Giữ nguyên hình khi tần số tăng gấp đôi',
+    setup() { reset({ f: 600, showF: true, lockS: true, tdi: TD.indexOf(1) }); S.ghost = { f: 300, amp: 1.5, wave: 'sin', tdi: TD.indexOf(1) }; },
+    task: 'Đường nét đứt màu trắng là hình ban đầu của âm 300 Hz ở 1 ms/ô. Nay máy phát đổi sang âm <b>600 Hz</b> (gấp đôi). Hãy xoay núm thời gian để tín hiệu mới trùng khít với hình ban đầu.',
+    hints: ['Số chu kì trên màn = f × (thời gian cả màn).', 'f tăng gấp đôi thì phải giảm thời gian cả màn đi một nửa để tích không đổi.', 'Thời gian cả màn = 10 ô × (ms/ô). Vậy ms/ô phải bằng một nửa giá trị cũ.'],
+    input: 'none',
+    check() { if (TD[S.tdi] === 0.5) return [true, 'Đúng! Ở 0,5 ms/ô, cả màn dài 5 ms, âm 600 Hz cho 3 chu kì, giống hình 300 Hz ở 1 ms/ô (10 ms, 3 chu kì). Hình giữ nguyên dù tần số đã đổi.'];
+      return [false, `Chưa trùng. Ở ${fmt(TD[S.tdi])} ms/ô, màn hiện ${fmt(600 * 10 * TD[S.tdi] / 1000, 2)} chu kì, trong khi hình ban đầu có 3 chu kì.`]; } },
+
+  { id: 'm4', tab: '4. Đếm đỉnh', dang: 'Dạng 4 – đếm chu kì', title: 'Đo tần số bằng 5 đỉnh liên tiếp',
+    setup() { reset({ f: 2500, showF: false, lockS: true, lockT: true, tdi: TD.indexOf(0.2), c1: 1, c2: 3 }); },
+    task: 'Núm thời gian bị khoá ở 0,2 ms/ô. Dùng 2 con trỏ đo khoảng cách từ <b>đỉnh sóng thứ nhất</b> đến <b>đỉnh sóng thứ năm</b> trên màn, rồi tính tần số của âm.',
+    hints: ['Kéo con trỏ 1 đến đỉnh đầu tiên bên trái, con trỏ 2 đến đỉnh thứ năm.', 'Từ đỉnh 1 đến đỉnh 5 có bao nhiêu chu kì? Đếm số khoảng giữa các đỉnh, không phải số đỉnh.', '5 đỉnh liên tiếp = 4 chu kì. Vậy T = (số ô giữa 2 con trỏ × 0,2 ms) : 4.'],
+    input: 'num', unit: 'Hz',
+    check(v) { if (near(v, 2500, 0.03)) return [true, 'Chính xác! Đỉnh 1 đến đỉnh 5 cách 8 ô = 1,6 ms, ứng với 4 chu kì, nên T = 0,4 ms và f = 2500 Hz.'];
+      if (near(v, 3125, 0.03)) return [false, 'Bạn đã coi 5 đỉnh là 5 chu kì. Giữa 5 đỉnh liên tiếp chỉ có 4 khoảng, tức 4 chu kì.'];
+      if (near(v, 625, 0.03)) return [false, 'Bạn đã coi khoảng đo được là 1 chu kì. Hãy đếm số khoảng giữa các đỉnh.'];
+      return [false, 'Chưa đúng. Kiểm tra lại vị trí con trỏ và số chu kì giữa đỉnh 1 và đỉnh 5.']; } },
+
+  { id: 'm5', tab: '5. Núm V/ô', dang: 'Dạng – núm biên độ', title: 'Núm V/ô làm thay đổi gì?',
+    setup() { reset({ f: 500, amp: 1.5, showF: true, lockS: true, lockT: true, tdi: TD.indexOf(0.5), vdi: VD.indexOf(0.5) }); },
+    task: 'Đang đặt 0,5 V/ô. Hãy tăng núm biên độ lên 1 V/ô rồi quan sát. Chọn nhận xét đúng.',
+    hints: ['Đếm số ô của một chu kì trước và sau khi xoay núm V/ô.', 'Núm V/ô chỉ đổi “thước đo” theo phương đứng, không đổi âm thanh từ nguồn.'],
+    input: 'choice', choices: ['Tín hiệu thấp đi một nửa, tần số không đổi.', 'Tín hiệu thấp đi một nửa, tần số giảm một nửa.', 'Tín hiệu cao gấp đôi, tần số không đổi.', 'Số chu kì trên màn giảm một nửa.'], ans: 0,
+    check(i) { if (i === 0) return [true, 'Đúng! Gấp đôi V/ô thì mỗi ô ứng với điện áp gấp đôi, tín hiệu chiếm số ô bằng một nửa. Chu kì và tần số không đổi.'];
+      return [false, 'Chưa đúng. Hãy đếm lại số ô của một chu kì sau khi xoay núm: nó có thay đổi không?']; } },
+
+  { id: 'm6', tab: '6. Độ to – độ cao', dang: 'Dạng 2 – độ to và độ cao', title: 'Âm nào to hơn, âm nào cao hơn?',
+    setup() { reset({ f: 800, amp: 1, showF: false, lockS: true, tdi: TD.indexOf(1) }); S.srcSel = 'A'; this.renderSrc && this.renderSrc(); },
+    task: 'Bấm lần lượt “Phát âm A” và “Phát âm B”, giữ nguyên các núm. So sánh hai tín hiệu rồi trả lời.',
+    hints: ['Giữ nguyên V/ô để so sánh chiều cao tín hiệu: cao hơn là âm to hơn.', 'Giữ nguyên ms/ô để so sánh số chu kì trên màn: nhiều chu kì hơn là tần số lớn hơn, âm cao hơn.', 'Một âm có thể to hơn nhưng lại trầm hơn âm kia.'],
+    input: 'two', q1: 'Âm to hơn là', q2: 'Âm cao (thanh) hơn là',
+    check(a, b) { if (a === 'B' && b === 'A') return [true, 'Đúng! Âm B có tín hiệu cao hơn nên to hơn; âm A có nhiều chu kì hơn trên màn nên tần số lớn hơn, cao hơn.'];
+      let m = []; if (a !== 'B') m.push('so sánh lại chiều cao hai tín hiệu (độ to)'); if (b !== 'A') m.push('đếm lại số chu kì trên màn của mỗi âm (độ cao)');
+      return [false, 'Chưa đúng: hãy ' + m.join(' và ') + '.']; } },
+
+  { id: 'm7', tab: '7. Hai kênh – tốc độ âm', dang: 'Dạng 6 – hai kênh', title: 'Đo tốc độ truyền âm bằng hai micro',
+    setup() { reset({ showF: false, lockS: true, tdi: TD.indexOf(0.5), ch2: true, c1: 1, c2: 3 });
+      S.burst = { t0: 0.5e-3, tau: 0.45e-3, f: 2000, delay: 2e-3 }; },
+    task: 'Gõ một tiếng ngắn. Micro 1 (CH1, màu vàng) và micro 2 (CH2, màu xanh) đặt trên cùng đường truyền âm, cách nhau <b>0,68 m</b>. Đo thời gian trễ giữa lúc hai tín hiệu bắt đầu, rồi tính tốc độ truyền âm (m/s).',
+    hints: ['Đặt con trỏ 1 tại điểm tín hiệu CH1 bắt đầu dao động, con trỏ 2 tại điểm tín hiệu CH2 bắt đầu dao động.', 'Thời gian trễ Δt = (số ô giữa 2 con trỏ) × (ms/ô). Đổi ra giây.', 'Tốc độ truyền âm v = khoảng cách giữa hai micro : Δt.'],
+    input: 'num', unit: 'm/s',
+    check(v) { if (near(v, 340, 0.04)) return [true, 'Chính xác! Hai tín hiệu lệch nhau 4 ô × 0,5 ms = 2 ms, nên v = 0,68 m : 0,002 s = 340 m/s.'];
+      if (near(v, 0.34, 0.05)) return [false, 'Sai đơn vị: hãy đổi ms sang s trước khi chia.'];
+      return [false, 'Chưa đúng. Kiểm tra lại số ô giữa điểm bắt đầu của hai tín hiệu và giá trị ms/ô.']; } },
+];
+
+let cur = null, hintN = 0;
+function renderTabs() {
+  $('tabs').innerHTML = '';
+  M.forEach(m => { const b = document.createElement('button'); b.className = 'tab' + (cur === m ? ' active' : ''); b.textContent = m.tab; b.onclick = () => openMission(m); $('tabs').appendChild(b); });
+}
+function openMission(m) {
+  cur = m; hintN = 0; m.setup(); renderTabs();
+  const box = $('mission');
+  let inputHtml = '';
+  if (m.input === 'num') inputHtml = `<div class="answer"><label for="ansIn">Đáp số:</label> <input type="text" id="ansIn" inputmode="decimal" placeholder="nhập số"> ${m.unit}
+      <button class="btn primary" id="chk">Kiểm tra</button><div class="err" id="err"></div></div>`;
+  else if (m.input === 'none' && m.check) inputHtml = `<div class="answer"><button class="btn primary" id="chk">Kiểm tra</button><div class="err" id="err"></div></div>`;
+  else if (m.input === 'choice') inputHtml = `<div class="answer">${m.choices.map((c, i) => `<label class="choice"><input type="radio" name="ch" value="${i}"> ${String.fromCharCode(65 + i)}. ${c}</label>`).join('')}
+      <button class="btn primary" id="chk">Kiểm tra</button><div class="err" id="err"></div></div>`;
+  else if (m.input === 'two') inputHtml = `<div class="answer">
+      <div class="row srcbtns"><button class="btn on" id="srcA">Phát âm A</button><button class="btn" id="srcB">Phát âm B</button></div>
+      <div class="row">${m.q1}: <label><input type="radio" name="q1" value="A"> A</label><label><input type="radio" name="q1" value="B"> B</label></div>
+      <div class="row">${m.q2}: <label><input type="radio" name="q2" value="A"> A</label><label><input type="radio" name="q2" value="B"> B</label></div>
+      <button class="btn primary" id="chk">Kiểm tra</button><div class="err" id="err"></div></div>`;
+  box.innerHTML = `<div class="dang">${m.dang}</div><h2>${m.title}</h2><div class="task">${m.task}</div>${m.extra || ''}
+    <div class="hints"><button class="btn" id="hintBtn">Gợi ý (0/${m.hints.length})</button>
+    ${m.check ? '<button class="btn" id="redo" style="margin-left:6px">Làm lại bài</button>' : ''}<ol id="hintList"></ol></div>
+    ${inputHtml}<div class="fb" id="fb"></div>`;
+  lastSeen = null; lastChg = ''; updateFreeNote();
+  if (m.bind) m.bind();
+  $('hintBtn').onclick = () => { if (hintN < m.hints.length) { const li = document.createElement('li'); li.textContent = m.hints[hintN++]; $('hintList').appendChild(li); }
+    $('hintBtn').textContent = `Gợi ý (${hintN}/${m.hints.length})`; if (hintN >= m.hints.length) $('hintBtn').disabled = true; };
+  if ($('redo')) $('redo').onclick = () => openMission(m);
+  if (m.input === 'two') {
+    const setSrc = k => { S.srcSel = k; if (k === 'A') { S.f = 800; S.amp = 1; } else { S.f = 400; S.amp = 2.5; }
+      $('srcA').classList.toggle('on', k === 'A'); $('srcB').classList.toggle('on', k === 'B'); syncUI(); };
+    $('srcA').onclick = () => setSrc('A'); $('srcB').onclick = () => setSrc('B'); setSrc('A');
+  }
+  const ansIn = $('ansIn'); if (ansIn) ansIn.oninput = () => { $('err').textContent = ''; };
+  box.querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { $('err').textContent = ''; });
+  if ($('chk')) $('chk').onclick = () => {
+    const fb = $('fb'); fb.className = 'fb'; let res;
+    if (m.input === 'num') {
+      const raw = ansIn.value.trim().replace(',', '.');
+      if (raw === '') { $('err').textContent = 'Hãy nhập đáp số trước khi kiểm tra.'; return; }
+      const v = Number(raw); if (!isFinite(v)) { $('err').textContent = 'Đáp số phải là một số (dùng dấu phẩy hoặc dấu chấm cho phần thập phân).'; return; }
+      res = m.check(v);
+    } else if (m.input === 'choice') {
+      const r = box.querySelector('input[name=ch]:checked'); if (!r) { $('err').textContent = 'Hãy chọn một phương án trước.'; return; }
+      res = m.check(+r.value);
+    } else if (m.input === 'two') {
+      const a = box.querySelector('input[name=q1]:checked'), b = box.querySelector('input[name=q2]:checked');
+      if (!a || !b) { $('err').textContent = 'Hãy trả lời cả hai câu trước.'; return; }
+      res = m.check(a.value, b.value);
+    } else res = m.check();
+    fb.innerHTML = (res[0] ? '✔ ' : '✘ ') + res[1]; fb.className = 'fb ' + (res[0] ? 'ok' : 'no');
+  };
+}
+
+resize(); renderTabs(); openMission(M[0]); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
